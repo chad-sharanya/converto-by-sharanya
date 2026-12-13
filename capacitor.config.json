@@ -1,0 +1,12 @@
+{
+  "appId": "com.sharanya.converto",
+  "appName": "Converto",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "ios": {
+    "contentInset": "always"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

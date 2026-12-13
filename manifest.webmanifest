@@ -1,0 +1,18 @@
+{
+  "name": "Converto — By Sharanya",
+  "short_name": "Converto",
+  "description": "Simple mobile file converter that automatically detects your file format.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F4F6FA",
+  "theme_color": "#FFFFFF",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

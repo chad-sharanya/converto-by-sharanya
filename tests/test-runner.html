@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Converto Test Suite</title>
+</head>
+<body>
+  <pre id="results">Running...</pre>
+  <script src="../js/detector.js"></script>
+  <script src="../js/zip-writer.js"></script>
+  <script src="../js/pdf-writer.js"></script>
+  <script src="../js/pdf-reader.js"></script>
+  <script src="../js/converters.js"></script>
+  <script>
+    const { detectFileFormat, convertFile, createZipBlob } = window.Converto;
+
+    const logs = [];
+    let passed = 0;
+    let failed = 0;
+
+    function assert(cond, msg) {
+      if (cond) {
+        passed++;
+        logs.push(`PASS: ${msg}`);
+      } else {
+        failed++;
+        logs.push(`FAIL: ${msg}`);
+      }
+    }
+
+    async function makeTestPngFile(name = 'sample.png') {
+      const c = document.createElement('canvas');
+      c.width = 40;
+      c.height = 40;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2563EB';
+      ctx.fillRect(0, 0, 40, 40);
+      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      return new File([blob], name, { type: 'image/png' });
+    }
+
+    async function makeTestJpgFile(name = 'photo.jpg') {
+      const c = document.createElement('canvas');
+      c.width = 32;
+      c.height = 24;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#10B981';
+      ctx.fillRect(0, 0, 32, 24);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+      return new File([blob], name, { type: 'image/jpeg' });
+    }
+
+    async function run() {
+      try {
+        const pngFile = await makeTestPngFile('disguised.jpg');
+        const detPng = await detectFileFormat(pngFile);
+        assert(detPng.id === 'png', 'Detects PNG via magic bytes even when named .jpg');
+        assert(detPng.extensionMismatch === true, 'Flags extensionMismatch when PNG is named .jpg');
+        assert(detPng.targets.some(t => t.ext === 'pdf'), 'PNG offers PDF target');
+
+        const jpgFile = await makeTestJpgFile('pic.jpg');
+        const detJpg = await detectFileFormat(jpgFile);
+        assert(detJpg.id === 'jpg', 'Detects JPG via magic bytes');
+
+        const csvFile = new File(['name,role\nSharanya,Creator\nAlex,Tester'], 'team.csv', { type: 'text/csv' });
+        const detCsv = await detectFileFormat(csvFile);
+        assert(detCsv.id === 'csv', 'Detects CSV file');
+
+        const jsonFile = new File(['[{"a":1,"b":"hello"}]'], 'data.txt', { type: 'text/plain' });
+        const detJson = await detectFileFormat(jsonFile);
+        assert(detJson.id === 'json', 'Detects JSON content even with .txt extension');
+
+        const mdFile = new File(['# Converto\n\n- Simple\n- **Fast**'], 'notes.md', { type: 'text/markdown' });
+        const detMd = await detectFileFormat(mdFile);
+        assert(detMd.id === 'md', 'Detects Markdown file');
+
+        const pdfHeader = new File(['%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF'], 'doc.pdf', { type: 'application/pdf' });
+        const detPdf = await detectFileFormat(pdfHeader);
+        assert(detPdf.id === 'pdf', 'Detects PDF via magic bytes');
+
+        const imgToPdf = await convertFile(pngFile, detPng, 'pdf');
+        const pdfBytes = new Uint8Array(await imgToPdf.blob.arrayBuffer());
+        const pdfStr = new TextDecoder('latin1').decode(pdfBytes);
+        assert(pdfStr.startsWith('%PDF-1.4'), 'Image -> PDF starts with %PDF-1.4');
+        assert(pdfStr.includes('%%EOF'), 'Image -> PDF ends with %%EOF');
+        assert(pdfStr.includes('/DCTDecode'), 'Image -> PDF embeds JPEG stream');
+
+        const toBmp = await convertFile(pngFile, detPng, 'bmp');
+        const bmpBytes = new Uint8Array(await toBmp.blob.arrayBuffer());
+        assert(bmpBytes[0] === 0x42 && bmpBytes[1] === 0x4D, 'PNG -> BMP produces valid BM header');
+
+        const toIco = await convertFile(pngFile, detPng, 'ico');
+        const icoBytes = new Uint8Array(await toIco.blob.arrayBuffer());
+        assert(icoBytes[0] === 0 && icoBytes[2] === 1 && icoBytes[4] === 1, 'PNG -> ICO produces valid ICONDIR');
+
+        const toJpg = await convertFile(pngFile, detPng, 'jpg');
+        const jpgBytes = new Uint8Array(await toJpg.blob.arrayBuffer());
+        assert(jpgBytes[0] === 0xFF && jpgBytes[1] === 0xD8, 'PNG -> JPG produces valid JPEG header');
+
+        const csvToJson = await convertFile(csvFile, detCsv, 'json');
+        const jsonParsed = JSON.parse(await csvToJson.blob.text());
+        assert(Array.isArray(jsonParsed) && jsonParsed[0].name === 'Sharanya', 'CSV -> JSON parses records properly');
+
+        const jsonToCsv = await convertFile(jsonFile, detJson, 'csv');
+        const csvText = await jsonToCsv.blob.text();
+        assert(csvText.includes('a,b') && csvText.includes('1,hello'), 'JSON -> CSV converts array of objects');
+
+        const mdToHtml = await convertFile(mdFile, detMd, 'html');
+        const htmlOut = await mdToHtml.blob.text();
+        assert(htmlOut.includes('<h1>Converto</h1>') && htmlOut.includes('<strong>Fast</strong>'), 'MD -> HTML converts headings and bold');
+
+        const mdToPdf = await convertFile(mdFile, detMd, 'pdf');
+        const mdPdfHead = new TextDecoder('latin1').decode(new Uint8Array(await mdToPdf.blob.slice(0, 10).arrayBuffer()));
+        assert(mdPdfHead.startsWith('%PDF-1.4'), 'MD -> PDF generates valid PDF');
+
+        const zip = createZipBlob([{ name: 'hello.txt', bytes: new TextEncoder().encode('hi') }]);
+        const zipBytes = new Uint8Array(await zip.arrayBuffer());
+        assert(zipBytes[0] === 0x50 && zipBytes[1] === 0x4B && zipBytes[2] === 0x03 && zipBytes[3] === 0x04, 'ZIP builder creates PK\\x03\\x04 header');
+      } catch (err) {
+        failed++;
+        logs.push(`ERROR: ${err?.stack || err}`);
+      }
+
+      const summary = `SUMMARY: ${passed} passed, ${failed} failed\n` + logs.join('\n');
+      document.getElementById('results').textContent = summary;
+      window.__TEST_DONE__ = { passed, failed };
+      if (location.search.includes('report=1')) {
+        await fetch('/__test-report', { method: 'POST', body: summary }).catch(() => {});
+      }
+    }
+
+    run();
+  </script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "name": "converto-by-sharanya",
+  "version": "1.0.0",
+  "description": "Converto by Sharanya — Simplistic file converter app.",
+  "author": "Sharanya",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "prepare:www": "powershell -ExecutionPolicy Bypass -File ./scripts/prepare-www.ps1",
+    "cap:sync": "npm run prepare:www && npx cap sync",
+    "build:mac": "electron-builder --mac --publish never",
+    "build:win": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.sharanya.converto",
+    "productName": "Converto",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "www/**/*"
+    ],
+    "mac": {
+      "icon": "assets/icon.png",
+      "category": "public.app-category.utilities",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    }
+  }
+}
