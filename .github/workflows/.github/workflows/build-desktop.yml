@@ -1,0 +1,69 @@
+name: Build Desktop Apps (Mac & Windows)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Sync web bundle into www
+        run: |
+          rm -rf www
+          mkdir -p www
+          cp -R index.html styles.css manifest.webmanifest sw.js js assets www/
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build macOS app (.dmg & .zip)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npx electron-builder --mac --publish never
+
+      - name: Upload Mac app artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Converto-macOS
+          path: |
+            dist/*.dmg
+            dist/*.zip
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Sync web bundle into www
+        shell: pwsh
+        run: ./scripts/prepare-www.ps1
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Windows app (.exe)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npx electron-builder --win --publish never
+
+      - name: Upload Windows app artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Converto-Windows
+          path: dist/*.exe
